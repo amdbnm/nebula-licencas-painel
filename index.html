@@ -46,6 +46,25 @@ th{color:var(--mu);font-weight:600;font-size:12px}
   <div class="logo">NEBULA - Licencas</div>
 
   <div class="card">
+    <h2>Lista de demonstracao (usada no teste gratis de 7 dias)</h2>
+    <p class="mu" style="margin:0 0 10px">Essa e a lista que todo mundo ve enquanto esta no periodo de teste, antes de comprar. Configure uma vez so.</p>
+    <div class="grid4">
+      <div><label class="mu">Tipo</label>
+        <select id="dmode">
+          <option value="">Nenhuma</option>
+          <option value="xtream">Xtream (servidor/usuario/senha)</option>
+          <option value="m3u">M3U (link)</option>
+        </select>
+      </div>
+      <div id="dxwrap"><label class="mu">Servidor</label><input id="dserver" placeholder="http://servidor:porta"></div>
+      <div id="duwrap"><label class="mu">Usuario</label><input id="duser" placeholder="usuario"></div>
+      <div id="dpwrap"><label class="mu">Senha</label><input id="dpass" placeholder="senha"></div>
+    </div>
+    <div id="dmwrap" style="max-width:460px"><label class="mu">Link M3U</label><input id="durl" placeholder="http://.../lista.m3u"></div>
+    <button id="demoBtn">Salvar lista de demonstracao</button> <span class="err" id="derr"></span>
+  </div>
+
+  <div class="card">
     <h2>Nova licenca / editar existente</h2>
     <div class="grid4">
       <div><label class="mu">Codigo do aparelho</label><input id="fdev" placeholder="ex: 1A2B-3C4D-5E6F"></div>
@@ -60,15 +79,29 @@ th{color:var(--mu);font-weight:600;font-size:12px}
         </select>
       </div>
     </div>
+    <div class="grid4">
+      <div><label class="mu">Lista deste cliente</label>
+        <select id="fmode">
+          <option value="">Sem lista ainda</option>
+          <option value="xtream">Xtream (servidor/usuario/senha)</option>
+          <option value="m3u">M3U (link)</option>
+        </select>
+      </div>
+      <div id="fxwrap"><label class="mu">Servidor</label><input id="fserver" placeholder="http://servidor:porta"></div>
+      <div id="fuwrap"><label class="mu">Usuario</label><input id="fuser" placeholder="usuario"></div>
+      <div id="fpwrap"><label class="mu">Senha</label><input id="fpass" placeholder="senha"></div>
+    </div>
+    <div id="fmwrap" style="max-width:460px"><label class="mu">Link M3U</label><input id="furl" placeholder="http://.../lista.m3u"></div>
     <button id="saveBtn">Salvar e ativar</button> <span class="err" id="serr"></span>
   </div>
 
   <div class="card">
     <h2>Licencas cadastradas</h2>
+    <p class="mu" style="margin:0 0 10px">O cliente final nunca digita nada: quando a licenca tem lista cadastrada, o app entra direto nela.</p>
     <div class="tbox">
       <table id="tbl">
         <thead>
-          <tr><th>Status</th><th>Codigo</th><th>Chave</th><th>Nota</th><th>Vence em</th><th>Ultimo check</th><th>Acoes</th></tr>
+          <tr><th>Status</th><th>Codigo</th><th>Chave</th><th>Nota</th><th>Vence em</th><th>Ultimo check</th><th>Lista</th><th>Acoes</th></tr>
         </thead>
         <tbody id="tbody"></tbody>
       </table>
@@ -102,15 +135,54 @@ function statusTag(it) {
   return '<span class="tag active">Ativa</span>';
 }
 
+function listTag(it) {
+  if (it.list_mode === "xtream") return '<span class="tag active">Xtream</span>';
+  if (it.list_mode === "m3u") return '<span class="tag active">M3U</span>';
+  return '<span class="tag exp">Sem lista</span>';
+}
+
+function showMode(prefix, mode) {
+  var isX = mode === "xtream", isM = mode === "m3u";
+  document.getElementById(prefix + "xwrap").style.display = isX ? "" : "none";
+  document.getElementById(prefix + "uwrap").style.display = isX ? "" : "none";
+  document.getElementById(prefix + "pwrap").style.display = isX ? "" : "none";
+  document.getElementById(prefix + "mwrap").style.display = isM ? "" : "none";
+}
+document.getElementById("fmode").onchange = function () { showMode("f", this.value); };
+document.getElementById("dmode").onchange = function () { showMode("d", this.value); };
+showMode("f", "");
+showMode("d", "");
+
+function editList(it) {
+  var mode = prompt('Tipo de lista para "' + (it.note || it.device_id) + '": digite xtream, m3u ou deixe vazio para remover a lista.', it.list_mode || "");
+  if (mode === null) return;
+  mode = mode.trim().toLowerCase();
+  var payload = { id: it.id, list_mode: mode || null };
+  if (mode === "xtream") {
+    payload.list_server = prompt("Servidor (ex: http://servidor:porta)", it.list_server || "") || "";
+    payload.list_user = prompt("Usuario", it.list_user || "") || "";
+    payload.list_pass = prompt("Senha", it.list_pass || "") || "";
+  } else if (mode === "m3u") {
+    payload.list_url = prompt("Link M3U", it.list_url || "") || "";
+  } else if (mode) {
+    alert('Tipo invalido. Use "xtream", "m3u" ou deixe vazio.');
+    return;
+  }
+  api("set_list", payload).then(function (r) { if (!r.ok) return alert("Erro: " + r.error); load(); });
+}
+
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
   });
 }
 
+var ITEMS = {};
 function load() {
   api("list").then(function (r) {
     if (!r.ok) { alert("Erro: " + r.error); return; }
+    ITEMS = {};
+    r.items.forEach(function (it) { ITEMS[it.id] = it; });
     var rows = r.items.map(function (it) {
       return "<tr>" +
         "<td>" + statusTag(it) + "</td>" +
@@ -119,18 +191,21 @@ function load() {
         "<td>" + esc(it.note || "") + "</td>" +
         "<td>" + fmt(it.expires_at) + "</td>" +
         "<td>" + (it.last_check_at ? fmt(it.last_check_at) : "nunca") + "</td>" +
+        "<td>" + listTag(it) + "</td>" +
         "<td>" +
         '<button class="sm g" onclick="doStatus(\'' + it.id + "','" + (it.status === "blocked" ? "active" : "blocked") + '\')">' + (it.status === "blocked" ? "Desbloquear" : "Bloquear") + "</button>" +
         '<select class="sm" style="width:auto;display:inline-block" id="rd_' + it.id + '">' +
         '<option value="30">+30d</option><option value="90">+90d</option><option value="365" selected>+1ano</option><option value="">sem venc.</option>' +
         "</select>" +
         '<button class="sm g" onclick="doRenew(\'' + it.id + '\')">Renovar</button>' +
+        '<button class="sm g" onclick="doEditList(\'' + it.id + '\')">Editar lista</button>' +
         '<button class="sm g" onclick="doDelete(\'' + it.id + '\')">Remover</button>' +
         "</td></tr>";
     }).join("");
-    document.getElementById("tbody").innerHTML = rows || '<tr><td colspan="7" class="mu">Nenhuma licenca ainda.</td></tr>';
+    document.getElementById("tbody").innerHTML = rows || '<tr><td colspan="8" class="mu">Nenhuma licenca ainda.</td></tr>';
   });
 }
+function doEditList(id) { if (ITEMS[id]) editList(ITEMS[id]); }
 
 function doStatus(id, status) {
   api("status", { id: id, status: status }).then(function (r) { if (!r.ok) return alert("Erro: " + r.error); load(); });
@@ -153,6 +228,7 @@ document.getElementById("enterBtn").onclick = function () {
     document.getElementById("gate").style.display = "none";
     document.getElementById("main").style.display = "block";
     load();
+    loadDemo();
   });
 };
 
@@ -162,16 +238,59 @@ document.getElementById("saveBtn").onclick = function () {
   var note = document.getElementById("fnote").value.trim();
   var daysEl = document.getElementById("fdays").value;
   var days = daysEl ? parseInt(daysEl, 10) : null;
+  var mode = document.getElementById("fmode").value;
   if (!device_id || !key) { document.getElementById("serr").textContent = "Preencha o codigo e a chave."; return; }
   document.getElementById("serr").textContent = "";
-  api("save", { device_id: device_id, key: key, note: note, days: days }).then(function (r) {
+  api("save", {
+    device_id: device_id, key: key, note: note, days: days,
+    list_mode: mode || null,
+    list_server: document.getElementById("fserver").value.trim(),
+    list_user: document.getElementById("fuser").value.trim(),
+    list_pass: document.getElementById("fpass").value.trim(),
+    list_url: document.getElementById("furl").value.trim()
+  }).then(function (r) {
     if (!r.ok) { document.getElementById("serr").textContent = "Erro: " + r.error; return; }
     document.getElementById("fdev").value = "";
     document.getElementById("fkey").value = "";
     document.getElementById("fnote").value = "";
+    document.getElementById("fmode").value = "";
+    document.getElementById("fserver").value = "";
+    document.getElementById("fuser").value = "";
+    document.getElementById("fpass").value = "";
+    document.getElementById("furl").value = "";
+    showMode("f", "");
     load();
   });
 };
+
+document.getElementById("demoBtn").onclick = function () {
+  var mode = document.getElementById("dmode").value;
+  document.getElementById("derr").textContent = "";
+  api("demo_set", {
+    list_mode: mode || null,
+    list_server: document.getElementById("dserver").value.trim(),
+    list_user: document.getElementById("duser").value.trim(),
+    list_pass: document.getElementById("dpass").value.trim(),
+    list_url: document.getElementById("durl").value.trim()
+  }).then(function (r) {
+    if (!r.ok) { document.getElementById("derr").textContent = "Erro: " + r.error; return; }
+    document.getElementById("derr").textContent = "Salvo!";
+    setTimeout(function () { document.getElementById("derr").textContent = ""; }, 2000);
+  });
+};
+
+function loadDemo() {
+  api("demo_get").then(function (r) {
+    if (!r.ok || !r.list) return;
+    var l = r.list;
+    document.getElementById("dmode").value = l.mode || "";
+    document.getElementById("dserver").value = l.server || "";
+    document.getElementById("duser").value = l.user || "";
+    document.getElementById("dpass").value = l.pass || "";
+    document.getElementById("durl").value = l.url || "";
+    showMode("d", l.mode || "");
+  });
+}
 
 if (PASS) {
   api("list").then(function (r) {
@@ -179,6 +298,7 @@ if (PASS) {
       document.getElementById("gate").style.display = "none";
       document.getElementById("main").style.display = "block";
       load();
+      loadDemo();
     }
   });
 }
