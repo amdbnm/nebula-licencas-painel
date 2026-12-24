@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEBULA - Minha Lista</title>
+<style>
+  :root{--bg:#0b0b10;--card:#15151c;--line:#2a2a35;--txt:#eee;--mut:#9a9aa8;--acc:#e63946}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);margin:0;padding:20px;min-height:100vh}
+  .wrap{max-width:440px;margin:40px auto}
+  .logo{font-weight:800;letter-spacing:3px;color:var(--acc);font-size:22px;margin-bottom:4px}
+  h1{font-size:18px;margin:0 0 6px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:18px;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+  label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
+  input,select{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid var(--line);background:#0e0e14;color:#fff;font-size:15px;margin-top:4px}
+  button{cursor:pointer;border:none;border-radius:8px;padding:12px;font-weight:700;font-size:14px;width:100%;margin-top:16px}
+  .btn{background:var(--acc);color:#fff}
+  .btn.g{background:#2a2a35;color:#ddd;margin-top:8px}
+  .hide{display:none!important}
+  .err{color:#f66;font-size:13px;margin-top:10px;min-height:1em}
+  .okmsg{color:#6f6;font-size:13px;margin-top:10px;min-height:1em}
+  .tabs{display:flex;gap:6px;margin-top:14px}
+  .tabs button{flex:1;margin:0;background:#1d1d26;color:#aaa;font-weight:600;font-size:13px;padding:9px}
+  .tabs button.on{background:var(--acc);color:#fff}
+  .info{background:#1a2a1a;border:1px solid #2a4a2a;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
+  .info.bad{background:#2a1a1a;border-color:#4a2a2a}
+  .muted{color:var(--mut);font-size:12px;margin-top:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">NEBULA</div>
+  <h1>Minha lista</h1>
+  <p class="sub">Coloque aqui a lista (M3U ou Xtream) que você contratou com seu fornecedor. A NEBULA vende só o aplicativo — a lista de canais é por sua conta, com quem você já contratou.</p>
+
+  <div id="gate" class="card">
+    <label>Código do aparelho</label>
+    <input id="g_dev" placeholder="Veja na tela de ativação do app" autocomplete="off" spellcheck="false">
+    <label>Chave</label>
+    <input id="g_key" placeholder="Veja na tela de ativação do app" autocomplete="off" spellcheck="false">
+    <button class="btn" onclick="entrar()">Entrar</button>
+    <p class="err" id="g_err"></p>
+    <p class="muted">Os dois códigos aparecem na tela do app quando ele pede ativação. Se não souber onde ver, pergunte a quem vendeu seu acesso ao NEBULA.</p>
+  </div>
+
+  <div id="form" class="card hide">
+    <div id="statusbox"></div>
+    <div class="tabs">
+      <button id="t_m3u" class="on" onclick="trocarTipo('m3u')">Link M3U</button>
+      <button id="t_xt" onclick="trocarTipo('xtream')">Xtream Codes</button>
+    </div>
+    <div id="bloco_m3u">
+      <label>Link da lista (.m3u / .m3u8)</label>
+      <input id="f_url" placeholder="http://.../get.php?username=...&type=m3u_plus">
+    </div>
+    <div id="bloco_xt" class="hide">
+      <label>Servidor / DNS</label>
+      <input id="f_server" placeholder="http://seudns.com:8080">
+      <label>Usuário</label>
+      <input id="f_user" autocomplete="off">
+      <label>Senha</label>
+      <input id="f_pass" type="password" autocomplete="off">
+    </div>
+    <button class="btn" onclick="salvar()">Salvar lista</button>
+    <button class="btn g" onclick="sair()">Trocar de aparelho</button>
+    <p class="okmsg" id="f_ok"></p>
+    <p class="err" id="f_err"></p>
+  </div>
+  <p class="muted">Depois de salvar, abra o app de novo (ou toque em "Atualizar lista") pra ele buscar sua lista sozinho. Não precisa reinstalar nada.</p>
+</div>
+
+<script>
+const API='https://urhdltsqtmydpopcgusy.supabase.co/functions/v1/client-list';
+let DEV='', KEY='';
+
+async function api(action,data){
+  const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,device_id:DEV,key:KEY,...data})});
+  return r.json().catch(()=>({ok:false,error:'resposta inválida'}));
+}
+
+async function entrar(){
+  const dev=document.getElementById('g_dev').value.trim();
+  const key=document.getElementById('g_key').value.trim();
+  const err=document.getElementById('g_err');
+  if(!dev||!key){err.textContent='Preencha os dois códigos.';return}
+  DEV=dev;KEY=key;
+  err.textContent='Verificando...';
+  const j=await api('get',{});
+  if(!j.ok){err.textContent=j.error==='nao encontrado'?'Código não encontrado. Confira se digitou certo, ou fale com quem vendeu seu acesso.':j.error;DEV='';KEY='';return}
+  err.textContent='';
+  document.getElementById('gate').classList.add('hide');
+  document.getElementById('form').classList.remove('hide');
+  const sb=document.getElementById('statusbox');
+  const vencida=j.expires_at && new Date(j.expires_at)<new Date();
+  if(vencida){
+    sb.innerHTML='<div class="info bad">Sua licença venceu em '+new Date(j.expires_at).toLocaleDateString('pt-BR')+'. Você ainda pode salvar sua lista aqui, mas o app só vai liberar depois de renovar com quem vendeu seu acesso.</div>';
+  }else{
+    sb.innerHTML='<div class="info">Licença ativa'+(j.expires_at?(' até '+new Date(j.expires_at).toLocaleDateString('pt-BR')):' (sem vencimento)')+'.</div>';
+  }
+  if(j.list){
+    trocarTipo(j.list.mode);
+    if(j.list.mode==='m3u')document.getElementById('f_url').value=j.list.url||'';
+    else{document.getElementById('f_server').value=j.list.server||'';document.getElementById('f_user').value=j.list.user||'';document.getElementById('f_pass').value=j.list.pass||''}
+  }
+}
+
+function trocarTipo(t){
+  document.getElementById('t_m3u').classList.toggle('on',t==='m3u');
+  document.getElementById('t_xt').classList.toggle('on',t==='xtream');
+  document.getElementById('bloco_m3u').classList.toggle('hide',t!=='m3u');
+  document.getElementById('bloco_xt').classList.toggle('hide',t!=='xtream');
+}
+
+async function salvar(){
+  const okmsg=document.getElementById('f_ok'),err=document.getElementById('f_err');
+  okmsg.textContent='';err.textContent='';
+  const tipo=document.getElementById('t_xt').classList.contains('on')?'xtream':'m3u';
+  const body={list_mode:tipo};
+  if(tipo==='m3u')body.list_url=document.getElementById('f_url').value.trim();
+  else{body.list_server=document.getElementById('f_server').value.trim();body.list_user=document.getElementById('f_user').value.trim();body.list_pass=document.getElementById('f_pass').value.trim()}
+  const j=await api('set',body);
+  if(!j.ok){err.textContent=j.error;return}
+  okmsg.textContent='Lista salva! Pode abrir o app agora.';
+}
+
+function sair(){
+  DEV='';KEY='';
+  document.getElementById('form').classList.add('hide');
+  document.getElementById('gate').classList.remove('hide');
+  document.getElementById('g_dev').value='';document.getElementById('g_key').value='';
+  document.getElementById('g_err').textContent='';
+}
+
+// Se chegou aqui por um QR code do app (link com ?d=codigo&k=chave), já preenche e tenta entrar sozinho.
+(function(){
+  try{
+    const p=new URLSearchParams(location.search);
+    const d=p.get('d'),k=p.get('k');
+    if(d)document.getElementById('g_dev').value=d;
+    if(k)document.getElementById('g_key').value=k;
+    if(d&&k)entrar();
+  }catch{}
+})();
+</script>
+</body>
+</html>
